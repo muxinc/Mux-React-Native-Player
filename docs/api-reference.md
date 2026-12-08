@@ -75,7 +75,7 @@ type MuxVideoMetadata = {
 | `startupBufferDuration` | `number` | — | Target startup buffer in seconds |
 | `onStatusChange` | `(e: MuxPlayerStatus) => void` | — | Status, time, duration, volume, captions snapshot |
 | `onPlayingChange` | `(e: { isPlaying }) => void` | — | Play/pause transitions |
-| `onTimeUpdate` | `(e: { currentTime, duration, bufferedPosition }) => void` | — | Playback progress |
+| `onTimeUpdate` | `(e: { currentTime, duration, bufferedPosition, isLive?, seekableStart?, seekableEnd? }) => void` | — | Playback progress, with the live window at each tick |
 | `onSourceLoad` | `(e: { playbackId, duration, captionTracks }) => void` | — | Source became ready |
 | `onSourceError` | `(e: { message, code?, playbackId? }) => void` | — | Source failed to load |
 | `onFullscreenChange` | `(isFullscreen: boolean) => void` | — | Fullscreen entered/exited |
@@ -147,6 +147,16 @@ Live playback is detected automatically and exposed on the status:
 - `status.isLive` — `true` for a live stream.
 - `status.seekableStart` / `status.seekableEnd` — the seekable (DVR) window in seconds.
   The custom-controls scrubber maps over this window for live, instead of `0..duration`.
+  Each time update carries the window too, so it follows the stream as it grows or slides.
+
+The window and `currentTime` share one clock, which depends on the playlist:
+
+| Playlist | iOS | Android |
+| --- | --- | --- |
+| EVENT (DVR, grows from the first segment) | `seekableStart` 0; `currentTime` is seconds from the first segment; `duration` 0 | `seekableStart` 0; `seekableEnd` and `duration` are the window length; `currentTime` is seconds from the first segment |
+| Sliding window | seconds from the first segment the player loaded; `seekableStart` slides forward | seconds from the start of the current window; `seekableStart` stays 0 and `seekableEnd` is the window length |
+
+iOS holds the seekable end back about three target durations from the newest segment, so `currentTime` can run up to one segment past `seekableEnd` between playlist refreshes.
 
 With `controls="custom"`, a live stream shows a **LIVE badge** instead of the time
 readout: filled with the accent color when at the live edge, and showing how far behind
@@ -154,8 +164,9 @@ readout: filled with the accent color when at the live edge, and showing how far
 
 Programmatically: `player.seekToLiveEdge()` (no-op for VOD) and the `player.isLive` getter.
 
-> Status: live/DVR handling ships in this version but its on-device behavior has not yet
-> been validated by the maintainers — verify with a real live stream + device build.
+> Status: the values above were measured on the iOS simulator and an Android emulator
+> against local HLS EVENT and sliding-window playlists. They have not yet been checked on
+> physical devices or against a Mux live stream — verify with a real stream and device build.
 
 ## Captions & audio tracks
 
