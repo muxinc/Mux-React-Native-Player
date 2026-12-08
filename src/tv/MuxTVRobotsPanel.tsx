@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, TVFocusGuideView, View } from 'react-native';
+import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { RefObject } from 'react';
 import type { StyleProp, TextStyle, ViewStyle } from 'react-native';
 import type { MuxVideoPlayer } from '../MuxVideoPlayer';
@@ -8,6 +8,7 @@ import { buildMuxThumbnailUrl } from '../muxImageUrls';
 import { DESIGN, DESIGN_COLORS, designFontStyle, FadingCardRow, FONT, formatClock, linkTextStyle, useDesignFonts } from '../controlsDesign';
 import { ROBOTS_ERROR, ROBOTS_SEEK_ERROR, robotsSeekTarget, seekRobotsRow, type RobotsRow, type TVRobotsPanel } from './robotsState';
 import { TVButton } from './TVButton';
+import { TVFocusGuideView } from './tvos';
 import type { useTVRobots } from './useTVRobots';
 
 type Scale = (value: number) => number;

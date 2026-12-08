@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Animated, AppState, BackHandler, Easing, Image, PixelRatio, Platform, Pressable, ScrollView, StyleSheet, Text, TVFocusGuideView, View, useTVEventHandler, useWindowDimensions } from 'react-native';
+import { Animated, AppState, BackHandler, Easing, Image, PixelRatio, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import type { ImageResizeMode } from 'react-native';
 import type { HWEvent, TextStyle } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -9,6 +9,7 @@ import { buildMuxStoryboardVttUrl, buildMuxThumbnailUrl } from './muxImageUrls';
 import { parseStoryboardVtt, tileForTime, type ParsedStoryboard } from './storyboard';
 import { CaptionsGlyph, chipStyle, chipTextStyle, ConcaveCorner, ControlIcon, defaultHiddenRobots,
   designFontStyle, DESIGN, DESIGN_COLORS, FADE_HEIGHT, FONT, formatClock, ProgressTrack, ROBOTS_LABELS, ROBOTS_ORDER, RobotsGlyph, SeekGlyph, tvDesignScale, type RobotsKind, type TrackMarks, useDesignFonts } from './controlsDesign';
+import { TVFocusGuideView, useTVEventHandler } from './tv/tvos';
 import { MuxTVRobotsPanel, robotsPanelFocusable } from './tv/MuxTVRobotsPanel';
 import { TVButton, type TVButtonProps } from './tv/TVButton';
 import { useTVRobots } from './tv/useTVRobots';
