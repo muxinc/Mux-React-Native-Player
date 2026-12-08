@@ -9,6 +9,7 @@ import { buildMuxStoryboardVttUrl, buildMuxThumbnailUrl } from './muxImageUrls';
 import { parseStoryboardVtt, tileForTime, type ParsedStoryboard } from './storyboard';
 import { CaptionsGlyph, chipStyle, chipTextStyle, ConcaveCorner, ControlIcon, defaultHiddenRobots,
   designFontStyle, DESIGN, DESIGN_COLORS, FADE_HEIGHT, FONT, formatClock, ProgressTrack, ROBOTS_LABELS, ROBOTS_ORDER, RobotsGlyph, SeekGlyph, tvDesignScale, type RobotsKind, type TrackMarks, useDesignFonts } from './controlsDesign';
+import { activeRobotsChapter, robotsAvailability, robotsTrackMarks } from './robotsTimeline';
 import { TVFocusGuideView, useTVEventHandler } from './tv/tvos';
 import { MuxTVRobotsPanel, robotsPanelFocusable } from './tv/MuxTVRobotsPanel';
 import { TVButton, type TVButtonProps } from './tv/TVButton';
@@ -172,7 +173,10 @@ export function MuxVideoTVControls({ player, status, shouldPlay, source, thumbna
     ? { ...robots, assetId: source.assetId } : robots, [robots, source?.assetId]);
   const robotsState = useTVRobots(active ? robotPanel : null, source, configuredRobots, status);
   const panelFocusable = !robotPanel || robotsPanelFocusable(robotPanel, robotsState.result);
-  const availability = robotAvailability(configuredRobots);
+  // Live streams show supplied content, even an empty list that fills as the
+  // stream plays, and call no callbacks until the stream ends.
+  const availability = robotsAvailability(configuredRobots, configuredRobots ?? {},
+    { assetId: configuredRobots?.assetId, isLive: status.isLive === true });
   const availableRobots = ROBOTS_ORDER.filter(kind => availability[kind]);
   const defaultHidden = defaultHiddenRobots(availableRobots);
   const isRobotVisible = (kind: RobotsKind) => robotsVisibility[kind] ?? !defaultHidden.includes(kind);
@@ -206,21 +210,13 @@ export function MuxVideoTVControls({ player, status, shouldPlay, source, thumbna
   const upFromPlayback = robotPanel && panelFocusable ? panelFocusTarget : appleGuides && topEntryId ? refFor(topEntryId).current : null;
   const timelineContent = useTimelineContent(configuredRobots, robotsState.snapshot);
   // Chapter and key-moment marks show only while their workflow is expanded,
-  // so the timeline stays uncluttered the rest of the time.
-  const marks = React.useMemo<TrackMarks>(() => status.isLive || !timeline.duration ? { markers: [], ranges: [] } : {
-    markers: robotPanel === 'chapters'
-      ? timelineContent.chapters.slice(1).map(chapter => (chapter.startTime - timeline.start) / timeline.duration)
-      : [],
-    ranges: robotPanel === 'moments'
-      ? timelineContent.moments.map(moment => [
-        (moment.startTime - timeline.start) / timeline.duration,
-        (moment.endTime - timeline.start) / timeline.duration,
-      ])
-      : [],
-  }, [robotPanel, status.isLive, timeline.duration, timeline.start, timelineContent]);
-  const activeChapter = status.isLive ? undefined
-    : timelineContent.chapters.reduce<{ title: string } | undefined>((found, chapter) => chapter.startTime <= currentTime ? chapter : found, undefined);
-  const timeInTopRow = !!activeChapter;
+  // so the timeline stays uncluttered the rest of the time. On live they sit on
+  // the seekable window and move as it grows or slides.
+  const marks = React.useMemo<TrackMarks>(() => robotsTrackMarks(robotPanel, timelineContent.chapters, timelineContent.moments,
+    { start: timeline.start, duration: timeline.duration }), [robotPanel, timeline.duration, timeline.start, timelineContent]);
+  const activeChapter = activeRobotsChapter(timelineContent.chapters, currentTime);
+  // Live keeps its Live button where the chapter title goes, so its title follows the button instead.
+  const timeInTopRow = !!activeChapter && !status.isLive;
   const errorMessage = commandError ?? (status.status === 'error' ? 'Playback unavailable. Choose another video or try again.' : null);
 
   const barHeight = u(DESIGN.barHeight);
@@ -941,20 +937,23 @@ export function MuxVideoTVControls({ player, status, shouldPlay, source, thumbna
                 </View>,
                 { disabled: baseDisabled || !timeline.duration }, false)}
             </View>
-            <View style={[styles.flex, { marginLeft: slotLeft - transportEnd }]}>
-              {status.isLive ? button('live', 'Go to live edge', () => run(() => player.seekToLiveEdge()), {
-                disabled: baseDisabled,
-                inert: playbackBlocked,
-                ...focusLinks('live'),
-                style: ({ focused }) => [styles.liveButton, { borderRadius: u(DESIGN.chipHeight / 2), gap: u(14), paddingHorizontal: u(14) },
-                  focused && { backgroundColor: DESIGN_COLORS.text }],
-                children: ({ focused }) => <>
-                  <View style={{ backgroundColor: accent, borderRadius: u(9), height: u(18), width: u(18) }} />
-                  <Text style={[text(DESIGN.tvText), focused && { color: DESIGN_COLORS.charcoal }]}>
-                    {timeline.end - currentTime < 5 ? 'LIVE' : `LIVE −${formatClock(timeline.end - currentTime)}`}
-                  </Text>
-                </>,
-              }) : activeChapter ? (
+            <View style={[styles.flex, status.isLive && [styles.row, { gap: u(DESIGN.tvTimeGap) }], { marginLeft: slotLeft - transportEnd }]}>
+              {status.isLive ? <>
+                {button('live', 'Go to live edge', () => run(() => player.seekToLiveEdge()), {
+                  disabled: baseDisabled,
+                  inert: playbackBlocked,
+                  ...focusLinks('live'),
+                  style: ({ focused }) => [styles.liveButton, { borderRadius: u(DESIGN.chipHeight / 2), gap: u(14), paddingHorizontal: u(14) },
+                    focused && { backgroundColor: DESIGN_COLORS.text }],
+                  children: ({ focused }) => <>
+                    <View style={{ backgroundColor: accent, borderRadius: u(9), height: u(18), width: u(18) }} />
+                    <Text style={[text(DESIGN.tvText), focused && { color: DESIGN_COLORS.charcoal }]}>
+                      {timeline.end - currentTime < 5 ? 'LIVE' : `LIVE −${formatClock(timeline.end - currentTime)}`}
+                    </Text>
+                  </>,
+                })}
+                {activeChapter ? <Text numberOfLines={1} style={[text(DESIGN.tvText), styles.liveChapter]}>{activeChapter.title}</Text> : null}
+              </> : activeChapter ? (
                 <Text numberOfLines={1} style={text(DESIGN.tvText)}>{activeChapter.title}</Text>
               ) : timeText}
             </View>
@@ -1167,16 +1166,6 @@ function isRobotsPanel(panel: TVControlsPanel): panel is RobotsKind {
   return panel !== null && (ROBOTS_ORDER as string[]).includes(panel);
 }
 
-function robotAvailability(robots?: MuxVideoRobotsConfig): Record<RobotsKind, boolean> {
-  const enabled = !!robots && robots.enabled !== false;
-  return {
-    summary: enabled && (!!robots?.summary || (!!robots?.assetId && !!robots.onSummarize)),
-    chapters: enabled && (!!robots?.chapters?.length || (!!robots?.assetId && !!robots.onGenerateChapters)),
-    moments: enabled && (!!robots?.keyMoments?.length || (!!robots?.assetId && !!robots.onFindKeyMoments)),
-    transcript: enabled && (!!robots?.transcript?.cues?.length || (!!robots?.assetId && !!robots.onTranscribe)),
-  };
-}
-
 /** Chapters and moments for the timeline: host-provided data, else whatever the panels generated. */
 function useTimelineContent(robots: MuxVideoRobotsConfig | undefined, snapshot: ReturnType<typeof useTVRobots>['snapshot']) {
   const enabled = !!robots && robots.enabled !== false;
@@ -1270,6 +1259,7 @@ const styles = StyleSheet.create({
   revealHandoff: { position: 'absolute', top: 0, left: 0, width: 1, height: 1 },
   center: { alignItems: 'center', justifyContent: 'center' },
   flex: { flex: 1, minWidth: 0 },
+  liveChapter: { alignSelf: 'center', flexShrink: 1 },
   row: { alignItems: 'center', flexDirection: 'row' },
   tabular: { fontVariant: ['tabular-nums'] },
   underline: { textDecorationLine: 'underline' },

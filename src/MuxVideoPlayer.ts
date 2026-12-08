@@ -304,6 +304,9 @@ export class MuxVideoPlayer {
       currentTime: event.currentTime,
       duration: event.duration,
       bufferedPosition: event.bufferedPosition,
+      ...(typeof event.isLive === 'boolean' && { isLive: event.isLive }),
+      ...(typeof event.seekableStart === 'number' && { seekableStart: event.seekableStart }),
+      ...(typeof event.seekableEnd === 'number' && { seekableEnd: event.seekableEnd }),
     };
     this.updateSnapshot();
     this.emitChange();

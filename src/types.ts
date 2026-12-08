@@ -129,6 +129,13 @@ export type MuxTimeUpdateEvent = {
   currentTime: number;
   duration: number;
   bufferedPosition: number;
+  /**
+   * Live state and seekable window at this tick. A live window grows or slides
+   * between status changes, so each time update carries it.
+   */
+  isLive?: boolean;
+  seekableStart?: number;
+  seekableEnd?: number;
 };
 
 export type MuxVideoRobotsContext = {

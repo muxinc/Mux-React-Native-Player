@@ -198,6 +198,29 @@ describe('MuxVideoPlayer', () => {
     expect(seekToLive).toHaveBeenCalledOnce();
   });
 
+  it('moves the live window with each time update and keeps it when a tick omits it', () => {
+    const player = new MuxVideoPlayer('abc123');
+    player._handleStatusChange({
+      status: 'playing',
+      currentTime: 18,
+      duration: 0,
+      bufferedPosition: 20,
+      muted: false,
+      volume: 1,
+      loop: false,
+      playbackRate: 1,
+      isLive: true,
+      seekableStart: 0,
+      seekableEnd: 18,
+    });
+
+    player._handleTimeUpdate({ currentTime: 40, duration: 0, bufferedPosition: 44, isLive: true, seekableStart: 2, seekableEnd: 42 });
+    expect(player._getSnapshot().status).toMatchObject({ currentTime: 40, isLive: true, seekableStart: 2, seekableEnd: 42 });
+
+    player._handleTimeUpdate({ currentTime: 41, duration: 0, bufferedPosition: 45 });
+    expect(player._getSnapshot().status).toMatchObject({ currentTime: 41, isLive: true, seekableStart: 2, seekableEnd: 42 });
+  });
+
   it('updates caption selection and forwards native command', async () => {
     const player = new MuxVideoPlayer('abc123');
     const nativeRef = createNativeRef();

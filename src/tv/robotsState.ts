@@ -1,3 +1,4 @@
+import { liveRobotsSeekTime } from '../robotsTimeline';
 import type { MuxPlayerStatus, MuxVideoRobotsConfig, MuxVideoRobotsContext, NormalizedMuxVideoSource } from '../types';
 
 export type TVRobotsPanel = 'summary' | 'chapters' | 'moments' | 'transcript';
@@ -95,6 +96,8 @@ export function robotsSeekTarget(row: RobotsRow, status: MuxPlayerStatus, source
   const start = status.seekableStart ?? 0;
   const end = status.seekableEnd ?? (status.isLive ? NaN : status.duration);
   if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) return null;
+  // A live moment whose start has left the window still seeks to what remains of it.
+  if (status.isLive) return liveRobotsSeekTime(target, row.endTime, { start, end });
   return target >= start && target <= end ? target : null;
 }
 
