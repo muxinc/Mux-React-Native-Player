@@ -3,10 +3,10 @@
 ## 1. Install
 
 ```sh
-npx expo install @mux/mux-react-native-player expo-linear-gradient
+npx expo install @mux/mux-react-native-player expo-font expo-linear-gradient
 ```
 
-`expo-linear-gradient` is a peer dependency used by the custom controls.
+`expo-font` and `expo-linear-gradient` are peer dependencies used by the custom controls.
 
 ### Native player versions
 

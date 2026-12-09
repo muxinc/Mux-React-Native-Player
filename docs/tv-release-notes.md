@@ -1,13 +1,14 @@
 # Release notes — 0.2.0 (Apple TV and Android TV)
 
-`0.2.0` adds Apple TV and Android TV support and is the `latest` release on npm:
+`0.2.0` added Apple TV and Android TV support. Later releases keep it; see the
+[release notes](release-notes.md) for what changed since. Install the latest release:
 
 ```sh
 npm install @mux/mux-react-native-player
 npx expo install expo-font
 ```
 
-The code is the same as `0.2.0-beta.0`. If you installed the beta, move to `0.2.0`.
+The code is the same as `0.2.0-beta.0`. If you installed the beta, move to the latest release.
 
 ## Added
 
