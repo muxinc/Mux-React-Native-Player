@@ -69,15 +69,15 @@ describe('live timeline marks', () => {
 });
 
 describe('Robots buttons on live', () => {
-  const live = { isLive: true };
-  const vod = { isLive: false };
+  const live = { isLive: true, duration: 0 };
+  const vod = { isLive: false, duration: 600 };
   const callbacks: MuxVideoRobotsConfig = {
     onSummarize: async () => ({ title: 't', description: 'd' }),
     onGenerateChapters: async () => [],
     onFindKeyMoments: async () => [],
     onTranscribe: async () => ({ cues: [] }),
   };
-  const shown = (robots: MuxVideoRobotsConfig | undefined, options: { isLive: boolean; assetId?: string }) =>
+  const shown = (robots: MuxVideoRobotsConfig | undefined, options: { isLive: boolean; duration: number; assetId?: string }) =>
     Object.entries(robotsAvailability(robots, robots ?? {}, options)).filter(([, on]) => on).map(([kind]) => kind);
 
   it('shows the buttons for supplied content without an asset ID, as an app passing live moments does', () => {
@@ -98,18 +98,31 @@ describe('Robots buttons on live', () => {
     expect(shown(robots, { ...live, assetId: 'asset-live' })).toEqual([]);
     expect(shown(robots, { ...vod, assetId: 'asset-live' })).toEqual(['summary', 'chapters', 'moments', 'transcript']);
     for (const kind of ['summary', 'chapters', 'moments', 'transcript'] as const) {
-      expect(robotsCanGenerate(kind, robots, { assetId: 'asset-live', isLive: true })).toBe(false);
-      expect(robotsCanGenerate(kind, robots, { assetId: 'asset-live', isLive: false })).toBe(true);
-      expect(robotsCanGenerate(kind, robots, { isLive: false })).toBe(false);
+      expect(robotsCanGenerate(kind, robots, { ...live, assetId: 'asset-live' })).toBe(false);
+      expect(robotsCanGenerate(kind, robots, { ...vod, assetId: 'asset-live' })).toBe(true);
+      expect(robotsCanGenerate(kind, robots, vod)).toBe(false);
     }
     // Supplied content still shows beside a callback on live.
     expect(shown({ ...robots, keyMoments: [moment(10, 20)] }, { ...live, assetId: 'asset-live' })).toEqual(['moments']);
   });
 
+  it('offers no callback until the player knows the source is on demand', () => {
+    // A live source reads isLive false until it loads, with no duration yet, so a
+    // tap then would ask the backend about the live asset and keep the answer.
+    const robots = { ...callbacks, assetId: 'asset-live' };
+    const loading = { assetId: 'asset-live', isLive: false, duration: 0 };
+    expect(shown(robots, loading)).toEqual([]);
+    for (const kind of ['summary', 'chapters', 'moments', 'transcript'] as const) {
+      expect(robotsCanGenerate(kind, robots, loading)).toBe(false);
+    }
+    // Supplied content still shows while the source loads.
+    expect(shown({ ...robots, keyMoments: [moment(10, 20)] }, loading)).toEqual(['moments']);
+  });
+
   it('shows nothing when Robots is absent or disabled', () => {
     expect(shown(undefined, live)).toEqual([]);
     expect(shown({ enabled: false, keyMoments: [moment(10, 20)] }, live)).toEqual([]);
-    expect(robotsCanGenerate('moments', { ...callbacks, enabled: false }, { assetId: 'a', isLive: false })).toBe(false);
+    expect(robotsCanGenerate('moments', { ...callbacks, enabled: false }, { ...vod, assetId: 'a' })).toBe(false);
   });
 });
 
@@ -145,7 +158,7 @@ describe('TV controls on live', () => {
 
   it('shows the Moments workflow for live moments the app passes without an asset ID', () => {
     const robots: MuxVideoRobotsConfig = { keyMoments: [] };
-    expect(robotsAvailability(robots, robots, { isLive: status.isLive === true }).moments).toBe(true);
+    expect(robotsAvailability(robots, robots, { isLive: status.isLive === true, duration: status.duration }).moments).toBe(true);
     // The panel opens on that empty list rather than generating.
     expect(normalizeRobotsContent('moments', robots.keyMoments)).toEqual({ rows: [] });
   });

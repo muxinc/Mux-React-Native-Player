@@ -13,8 +13,8 @@ export function useTVRobots(panel: TVRobotsPanel | null, source: NormalizedMuxVi
   const snapshot = React.useSyncExternalStore(cache.subscribe, cache.getSnapshot, cache.getSnapshot);
   const input = panel ? robotsInput(panel, robots) : undefined;
   const provided = input?.provided;
-  // A live stream calls no callbacks until it ends; see robotsCanGenerate.
-  const generate = panel && robotsCanGenerate(panel, robots, { assetId, isLive: status.isLive === true }) ? input?.generate : undefined;
+  // No callbacks while the source is live or still loading; see robotsCanGenerate.
+  const generate = panel && robotsCanGenerate(panel, robots, { assetId, isLive: status.isLive === true, duration: status.duration }) ? input?.generate : undefined;
   const context = React.useRef(status);
   context.current = status;
   React.useEffect(() => () => cache.cancelPending(), [cache]);

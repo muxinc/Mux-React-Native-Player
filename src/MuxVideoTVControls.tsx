@@ -174,9 +174,9 @@ export function MuxVideoTVControls({ player, status, shouldPlay, source, thumbna
   const robotsState = useTVRobots(active ? robotPanel : null, source, configuredRobots, status);
   const panelFocusable = !robotPanel || robotsPanelFocusable(robotPanel, robotsState.result);
   // Live streams show supplied content, even an empty list that fills as the
-  // stream plays, and call no callbacks until the stream ends.
+  // stream plays. Callbacks wait until the source is known to be on demand.
   const availability = robotsAvailability(configuredRobots, configuredRobots ?? {},
-    { assetId: configuredRobots?.assetId, isLive: status.isLive === true });
+    { assetId: configuredRobots?.assetId, isLive: status.isLive === true, duration: status.duration });
   const availableRobots = ROBOTS_ORDER.filter(kind => availability[kind]);
   const defaultHidden = defaultHiddenRobots(availableRobots);
   const isRobotVisible = (kind: RobotsKind) => robotsVisibility[kind] ?? !defaultHidden.includes(kind);

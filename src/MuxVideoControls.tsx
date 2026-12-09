@@ -68,6 +68,7 @@ import {
   activeRobotsChapter,
   liveRobotsSeekTime,
   robotsAvailability,
+  robotsSourceOnDemand,
   robotsTrackMarks,
 } from './robotsTimeline';
 
@@ -228,7 +229,9 @@ export function MuxVideoControls({
   const selectedCaptionTrackId = status.selectedCaptionTrackId ?? null;
   const audioTracks = status.audioTracks ?? emptyAudioTracks;
   const selectedAudioTrackId = status.selectedAudioTrackId ?? null;
-  const robotsOptions = { assetId: robotsAssetId, isLive };
+  const robotsOptions = { assetId: robotsAssetId, isLive, duration };
+  // Callbacks wait until the source has loaded and proved to be on demand.
+  const robotsOnDemand = robotsSourceOnDemand(robotsOptions);
   const robotsAvailable = robotsAvailability(
     robots,
     {
@@ -742,14 +745,14 @@ export function MuxVideoControls({
     [activeRobotsPanel, keepAlive, robotsLoading]
   );
 
-  // A live stream shows supplied content only; its callbacks wait until the
-  // stream ends (see robotsCanGenerate).
+  // A live or still-loading source shows supplied content only; callbacks wait
+  // until the source is known to be on demand (see robotsCanGenerate).
   const loadSummary = React.useCallback(() => {
     if (activeRobotsPanel === 'summary' || robotsLoading === 'summary') {
       dismissRobotsPanel();
       return;
     }
-    if (summary || !robotsAssetId || !robots?.onSummarize || isLive) {
+    if (summary || !robotsAssetId || !robots?.onSummarize || !robotsOnDemand) {
       toggleRobotsPanel('summary');
       return;
     }
@@ -784,14 +787,14 @@ export function MuxVideoControls({
           setRobotsLoading(null);
         }
       });
-  }, [activeRobotsPanel, dismissRobotsPanel, displayTime, duration, keepAlive, isLive, robots, robotsAssetId, robotsLoading, summary, toggleRobotsPanel]);
+  }, [activeRobotsPanel, dismissRobotsPanel, displayTime, duration, keepAlive, robotsOnDemand, robots, robotsAssetId, robotsLoading, summary, toggleRobotsPanel]);
 
   const loadChapters = React.useCallback(() => {
     if (activeRobotsPanel === 'chapters' || robotsLoading === 'chapters') {
       dismissRobotsPanel();
       return;
     }
-    if (chapters.length > 0 || !robotsAssetId || !robots?.onGenerateChapters || isLive) {
+    if (chapters.length > 0 || !robotsAssetId || !robots?.onGenerateChapters || !robotsOnDemand) {
       toggleRobotsPanel('chapters');
       return;
     }
@@ -826,14 +829,14 @@ export function MuxVideoControls({
           setRobotsLoading(null);
         }
       });
-  }, [activeRobotsPanel, chapters.length, dismissRobotsPanel, displayTime, duration, keepAlive, isLive, robots, robotsAssetId, robotsLoading, toggleRobotsPanel]);
+  }, [activeRobotsPanel, chapters.length, dismissRobotsPanel, displayTime, duration, keepAlive, robotsOnDemand, robots, robotsAssetId, robotsLoading, toggleRobotsPanel]);
 
   const loadKeyMoments = React.useCallback(() => {
     if (activeRobotsPanel === 'moments' || robotsLoading === 'moments') {
       dismissRobotsPanel();
       return;
     }
-    if (keyMoments.length > 0 || !robotsAssetId || !robots?.onFindKeyMoments || isLive) {
+    if (keyMoments.length > 0 || !robotsAssetId || !robots?.onFindKeyMoments || !robotsOnDemand) {
       toggleRobotsPanel('moments');
       return;
     }
@@ -868,14 +871,14 @@ export function MuxVideoControls({
           setRobotsLoading(null);
         }
       });
-  }, [activeRobotsPanel, dismissRobotsPanel, displayTime, duration, keepAlive, keyMoments.length, isLive, robots, robotsAssetId, robotsLoading, toggleRobotsPanel]);
+  }, [activeRobotsPanel, dismissRobotsPanel, displayTime, duration, keepAlive, keyMoments.length, robotsOnDemand, robots, robotsAssetId, robotsLoading, toggleRobotsPanel]);
 
   const loadTranscript = React.useCallback(() => {
     if (activeRobotsPanel === 'transcript' || robotsLoading === 'transcript') {
       dismissRobotsPanel();
       return;
     }
-    if ((transcript?.cues.length ?? 0) > 0 || !robotsAssetId || !robots?.onTranscribe || isLive) {
+    if ((transcript?.cues.length ?? 0) > 0 || !robotsAssetId || !robots?.onTranscribe || !robotsOnDemand) {
       toggleRobotsPanel('transcript');
       return;
     }
@@ -910,7 +913,7 @@ export function MuxVideoControls({
           setRobotsLoading(null);
         }
       });
-  }, [activeRobotsPanel, dismissRobotsPanel, displayTime, duration, keepAlive, isLive, robots, robotsAssetId, robotsLoading, toggleRobotsPanel, transcript?.cues.length, onGeneratedTranscriptChange]);
+  }, [activeRobotsPanel, dismissRobotsPanel, displayTime, duration, keepAlive, robotsOnDemand, robots, robotsAssetId, robotsLoading, toggleRobotsPanel, transcript?.cues.length, onGeneratedTranscriptChange]);
 
   const openRobotsPanel = React.useCallback(
     (kind: RobotsKind) => {

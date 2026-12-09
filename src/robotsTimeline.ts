@@ -62,20 +62,37 @@ export function activeRobotsChapter<T extends { startTime: number }>(chapters: r
   return current;
 }
 
+/** What the Robots controls need to know about the source. */
+export type RobotsSourceState = {
+  assetId?: string;
+  isLive: boolean;
+  /** The player's `status.duration`: 0 until the source has loaded. */
+  duration: number;
+};
+
 /**
- * Whether the player may call a feature's callback. Never while the stream is
- * live: Mux Robots needs an asset that is no longer live, so the live asset
- * doesn't qualify until its stream ends, and a clip cut from it holds only what
- * was recorded when it was cut, while the player keeps a callback's first
- * answer. Live apps pass results through `robots` instead. The callback becomes
- * available once the player reports on-demand.
+ * Whether the player has found the source to be on demand. A live source reads
+ * `isLive: false` until it has loaded, the same as on-demand media that hasn't
+ * loaded yet, so only a measured duration tells the two apart.
+ */
+export function robotsSourceOnDemand({ isLive, duration }: RobotsSourceState): boolean {
+  return !isLive && duration > 0;
+}
+
+/**
+ * Whether the player may call a feature's callback: only once it has found the
+ * source to be on demand, never while it is live or still loading. Mux Robots
+ * needs an asset that is no longer live, so the live asset doesn't qualify until
+ * its stream ends, and a clip cut from it holds only what was recorded when it
+ * was cut, while the player keeps a callback's first answer. Live apps pass
+ * results through `robots` instead.
  */
 export function robotsCanGenerate(
   kind: RobotsKind,
   robots: MuxVideoRobotsConfig | undefined,
-  { assetId, isLive }: { assetId?: string; isLive: boolean }
+  source: RobotsSourceState
 ): boolean {
-  if (!robots || robots.enabled === false || isLive || !assetId) return false;
+  if (!robots || robots.enabled === false || !robotsSourceOnDemand(source) || !source.assetId) return false;
   const callback = {
     summary: robots.onSummarize,
     chapters: robots.onGenerateChapters,
@@ -89,13 +106,14 @@ export function robotsCanGenerate(
  * Which Robots buttons show. On demand a feature needs content or a callback it
  * can call. On a live stream a feature shows for any content the app supplies,
  * even an empty array, since its items arrive while the stream plays; the panel
- * says there are none yet. Callbacks are not called on live (see
- * `robotsCanGenerate`), so they alone show no button there.
+ * says there are none yet. Callbacks are called only once the source is known
+ * to be on demand (see `robotsCanGenerate`), so they alone show no button on
+ * live or while the source loads.
  */
 export function robotsAvailability(
   robots: MuxVideoRobotsConfig | undefined,
   data: RobotsData,
-  options: { assetId?: string; isLive: boolean }
+  options: RobotsSourceState
 ): Record<RobotsKind, boolean> {
   const enabled = !!robots && robots.enabled !== false;
   const can = (kind: RobotsKind) => robotsCanGenerate(kind, robots, options);
