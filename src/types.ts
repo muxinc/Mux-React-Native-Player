@@ -129,6 +129,13 @@ export type MuxTimeUpdateEvent = {
   currentTime: number;
   duration: number;
   bufferedPosition: number;
+  /**
+   * Live state and seekable window at this tick. A live window grows or slides
+   * between status changes, so each time update carries it.
+   */
+  isLive?: boolean;
+  seekableStart?: number;
+  seekableEnd?: number;
 };
 
 export type MuxVideoRobotsContext = {
@@ -190,6 +197,11 @@ export type MuxSourceLoadEvent = {
   sourceId?: string;
   playbackId: string;
   duration: number;
+  /**
+   * Whether the source is live. A live window's length can arrive as `duration`,
+   * so the load event carries live state with it.
+   */
+  isLive?: boolean;
   captionTracks?: MuxVideoCaptionTrack[];
   selectedCaptionTrackId?: string | null;
   audioTracks?: MuxVideoAudioTrack[];

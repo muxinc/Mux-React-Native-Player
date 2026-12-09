@@ -1,3 +1,4 @@
+import { liveRobotsSeekTime } from '../robotsTimeline';
 import type { MuxPlayerStatus, MuxVideoRobotsConfig, MuxVideoRobotsContext, NormalizedMuxVideoSource } from '../types';
 
 export type TVRobotsPanel = 'summary' | 'chapters' | 'moments' | 'transcript';
@@ -43,6 +44,23 @@ export function robotsInput(panel: TVRobotsPanel, robots?: MuxVideoRobotsConfig)
     case 'moments': return { provided: robots?.keyMoments, generate: robots?.onFindKeyMoments };
     case 'transcript': return { provided: robots?.transcript, generate: robots?.onTranscribe };
   }
+}
+
+/**
+ * The content the app supplied for a panel, as the panel treats it. An empty
+ * list the panel's callback can fill counts as nothing supplied, so the callback
+ * runs, as it does on mobile. Where no callback can run, such as on live, the
+ * empty list stays and the panel says there is nothing yet.
+ */
+export function suppliedRobotsContent(panel: TVRobotsPanel, provided: unknown, canGenerate: boolean): unknown {
+  if (!canGenerate) return provided;
+  const list = panel === 'transcript' && record(provided) ? provided.cues : provided;
+  return Array.isArray(list) && list.length === 0 ? undefined : provided;
+}
+
+/** Chapters or moments to mark on the timeline: the app's if it has any, else the generated ones. */
+export function timelineRobotsList<S, G>(supplied: readonly S[] | undefined, generated: readonly G[] | undefined): readonly (S | G)[] {
+  return supplied?.length ? supplied : generated ?? supplied ?? [];
 }
 
 /** One cache per source/asset generation. Closing the panel does not discard work. */
@@ -95,6 +113,8 @@ export function robotsSeekTarget(row: RobotsRow, status: MuxPlayerStatus, source
   const start = status.seekableStart ?? 0;
   const end = status.seekableEnd ?? (status.isLive ? NaN : status.duration);
   if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) return null;
+  // A live moment whose start has left the window still seeks to what remains of it.
+  if (status.isLive) return liveRobotsSeekTime(target, row.endTime, { start, end });
   return target >= start && target <= end ? target : null;
 }
 

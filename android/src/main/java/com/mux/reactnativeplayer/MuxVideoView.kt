@@ -123,6 +123,8 @@ class MuxVideoView(
           sourceEventPayload(mapOf(
             "playbackId" to currentPlaybackId.orEmpty(),
             "duration" to durationSeconds(),
+            // A live window's length arrives as duration, so send live state with it.
+            "isLive" to (player?.isCurrentMediaItemLive ?: false),
             "captionTracks" to captionTracksPayload(),
             "selectedCaptionTrackId" to selectedCaptionTrackId().orEmpty(),
             "audioTracks" to audioTracksPayload(),
@@ -678,12 +680,17 @@ class MuxVideoView(
 
   private fun sendTimeUpdate() {
     if (currentPlaybackId.isNullOrBlank()) return
+    // A live window grows or slides without a status change, so each tick
+    // carries it, normalized as in sendStatusChange.
     onTimeUpdate(
       sourceEventPayload(mapOf(
         "playbackId" to currentPlaybackId.orEmpty(),
         "currentTime" to currentTimeSeconds(),
         "duration" to durationSeconds(),
-        "bufferedPosition" to bufferedPositionSeconds()
+        "bufferedPosition" to bufferedPositionSeconds(),
+        "isLive" to (player?.isCurrentMediaItemLive ?: false),
+        "seekableStart" to 0.0,
+        "seekableEnd" to durationSeconds()
       ))
     )
   }

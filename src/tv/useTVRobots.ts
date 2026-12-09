@@ -1,6 +1,7 @@
 import * as React from 'react';
 import type { MuxPlayerStatus, MuxVideoRobotsConfig, NormalizedMuxVideoSource } from '../types';
-import { normalizeRobotsContent, robotsContext, robotsInput, RobotsRequestCache, type RobotsResult, type TVRobotsPanel } from './robotsState';
+import { robotsCanGenerate } from '../robotsTimeline';
+import { normalizeRobotsContent, robotsContext, robotsInput, RobotsRequestCache, suppliedRobotsContent, type RobotsResult, type TVRobotsPanel } from './robotsState';
 
 export function useTVRobots(panel: TVRobotsPanel | null, source: NormalizedMuxVideoSource | undefined, robots: MuxVideoRobotsConfig | undefined, status: MuxPlayerStatus) {
   const assetId = robots?.assetId ?? source?.assetId;
@@ -11,8 +12,9 @@ export function useTVRobots(panel: TVRobotsPanel | null, source: NormalizedMuxVi
   const cache = React.useMemo(() => new RobotsRequestCache(), [identity, assetId, enabled]);
   const snapshot = React.useSyncExternalStore(cache.subscribe, cache.getSnapshot, cache.getSnapshot);
   const input = panel ? robotsInput(panel, robots) : undefined;
-  const provided = input?.provided;
-  const generate = input?.generate;
+  // No callbacks while the source is live or still loading; see robotsCanGenerate.
+  const generate = panel && robotsCanGenerate(panel, robots, { assetId, isLive: status.isLive === true, duration: status.duration }) ? input?.generate : undefined;
+  const provided = panel ? suppliedRobotsContent(panel, input?.provided, Boolean(generate)) : undefined;
   const context = React.useRef(status);
   context.current = status;
   React.useEffect(() => () => cache.cancelPending(), [cache]);

@@ -38,6 +38,18 @@ export default function TabsLayout() {
         />
         <NativeTabs.Trigger.Label>Feed</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
+
+      <NativeTabs.Trigger
+        contentStyle={tabContentStyle}
+        disableAutomaticContentInsets
+        name="live"
+      >
+        <NativeTabs.Trigger.Icon
+          md="sensors"
+          sf={{ default: 'dot.radiowaves.left.and.right', selected: 'dot.radiowaves.left.and.right' }}
+        />
+        <NativeTabs.Trigger.Label>Live</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
     </NativeTabs>
   );
 }

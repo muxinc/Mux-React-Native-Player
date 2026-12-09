@@ -595,6 +595,8 @@ final class MuxVideoView: ExpoView {
         onSourceLoad(sourceEventPayload([
           "playbackId": currentPlaybackId ?? "",
           "duration": durationSeconds(),
+          // Live state lands with the duration, as on Android.
+          "isLive": isLiveStream(),
           "captionTracks": captionTracksPayload(),
           "selectedCaptionTrackId": selectedCaptionTrackId() ?? NSNull(),
           "audioTracks": audioTracksPayload(),
@@ -738,11 +740,17 @@ final class MuxVideoView: ExpoView {
   }
 
   private func sendTimeUpdate() {
+    // A live window grows or slides without a status change, so each tick
+    // carries it.
+    let seekable = seekableRange()
     onTimeUpdate(sourceEventPayload([
       "playbackId": currentPlaybackId ?? "",
       "currentTime": currentTimeSeconds(),
       "duration": durationSeconds(),
       "bufferedPosition": bufferedPositionSeconds(),
+      "isLive": isLiveStream(),
+      "seekableStart": seekable.start,
+      "seekableEnd": seekable.end,
     ]))
   }
 

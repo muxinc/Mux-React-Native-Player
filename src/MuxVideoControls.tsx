@@ -64,11 +64,20 @@ import {
   type TrackMarks,
   useDesignFonts,
 } from './controlsDesign';
+import {
+  activeRobotsChapter,
+  liveRobotsSeekTime,
+  robotsAvailability,
+  robotsSourceOnDemand,
+  robotsTrackMarks,
+} from './robotsTimeline';
 
 type ControlsColors = Required<
   Omit<MuxVideoControlsTheme, 'buttonSize' | 'playButtonSize' | 'fullscreenButtonSize' | 'trackHeight'>
 >;
 type RobotsPanel = RobotsKind;
+/** Where a timed Robots item seeks, or `null` when it cannot be reached. */
+type RobotsSeekTime = (startTime: number, endTime?: number) => number | null;
 type Scale = (value: number) => number;
 
 type MuxVideoControlsProps = {
@@ -211,7 +220,6 @@ export function MuxVideoControls({
   const behindLiveEdge = isLive ? Math.max(0, timelineEnd - displayTime) : 0;
   const atLiveEdge = isLive && behindLiveEdge < 5;
   const isPlaying = status.status === 'playing' || shouldPlay;
-  const robotsEnabled = robots != null && robots.enabled !== false;
   const robotsAssetId = robots?.assetId;
   const summary = generatedSummary ?? robots?.summary;
   const chapters = generatedChapters ?? robots?.chapters ?? emptyChapters;
@@ -221,18 +229,20 @@ export function MuxVideoControls({
   const selectedCaptionTrackId = status.selectedCaptionTrackId ?? null;
   const audioTracks = status.audioTracks ?? emptyAudioTracks;
   const selectedAudioTrackId = status.selectedAudioTrackId ?? null;
-  const canSummarize = robotsEnabled && (!!summary || (!!robotsAssetId && !!robots?.onSummarize));
-  const canGenerateChapters = robotsEnabled && (chapters.length > 0 || (!!robotsAssetId && !!robots?.onGenerateChapters));
-  const canFindKeyMoments = robotsEnabled && (keyMoments.length > 0 || (!!robotsAssetId && !!robots?.onFindKeyMoments));
-  const canTranscribe =
-    robotsEnabled &&
-    ((transcript?.cues.length ?? 0) > 0 || (!!robotsAssetId && !!robots?.onTranscribe));
-  const availableRobots = ROBOTS_ORDER.filter(kind => ({
-    summary: canSummarize,
-    chapters: canGenerateChapters,
-    moments: canFindKeyMoments,
-    transcript: canTranscribe,
-  })[kind]);
+  const robotsOptions = { assetId: robotsAssetId, isLive, duration };
+  // Callbacks wait until the source has loaded and proved to be on demand.
+  const robotsOnDemand = robotsSourceOnDemand(robotsOptions);
+  const robotsAvailable = robotsAvailability(
+    robots,
+    {
+      summary,
+      chapters: generatedChapters ?? robots?.chapters,
+      keyMoments: generatedKeyMoments ?? robots?.keyMoments,
+      transcript,
+    },
+    robotsOptions
+  );
+  const availableRobots = ROBOTS_ORDER.filter(kind => robotsAvailable[kind]);
   const hasRobotsActions = availableRobots.length > 0;
   const defaultHidden = defaultHiddenRobots(availableRobots);
   const isRobotVisible = (kind: RobotsKind) => robotsVisibility[kind] ?? !defaultHidden.includes(kind);
@@ -272,10 +282,12 @@ export function MuxVideoControls({
   const visibleChapters = React.useMemo(
     () =>
       chapters
-        .filter(chapter => chapter.title && chapter.startTime >= 0 && (duration <= 0 || chapter.startTime <= duration))
+        // A live stream's duration is its window or unknown, never where its
+        // chapters end; the timeline marks only those inside the window.
+        .filter(chapter => chapter.title && chapter.startTime >= 0 && (isLive || duration <= 0 || chapter.startTime <= duration))
         .slice()
         .sort((a, b) => a.startTime - b.startTime),
-    [chapters, duration]
+    [chapters, duration, isLive]
   );
 
   const visibleKeyMoments = React.useMemo(
@@ -288,41 +300,29 @@ export function MuxVideoControls({
   );
 
   // Chapter and key-moment marks show only while their panel is open, so the
-  // timeline stays uncluttered the rest of the time.
+  // timeline stays uncluttered the rest of the time. They sit on the same span
+  // as the playhead: the seekable window on live, the whole video on demand.
   const trackMarks = React.useMemo<TrackMarks>(
     () =>
-      duration > 0
-        ? {
-            // The first chapter starts the timeline, so it is not a boundary.
-            markers:
-              activeRobotsPanel === 'chapters'
-                ? visibleChapters.slice(1).map(chapter => clamp(chapter.startTime / duration, 0, 1))
-                : [],
-            ranges:
-              activeRobotsPanel === 'moments'
-                ? visibleKeyMoments.map(moment => [
-                    clamp(moment.startTime / duration, 0, 1),
-                    clamp(moment.endTime / duration, 0, 1),
-                  ])
-                : [],
-          }
-        : { markers: [], ranges: [] },
-    [activeRobotsPanel, duration, visibleChapters, visibleKeyMoments]
+      robotsTrackMarks(activeRobotsPanel, visibleChapters, visibleKeyMoments, {
+        start: timelineStart,
+        duration: timelineDuration,
+      }),
+    [activeRobotsPanel, timelineDuration, timelineStart, visibleChapters, visibleKeyMoments]
   );
 
-  const activeChapter = React.useMemo(() => {
-    if (visibleChapters.length === 0) {
-      return undefined;
-    }
-    let current: MuxVideoChapter | undefined;
-    for (const chapter of visibleChapters) {
-      if (chapter.startTime > displayTime) {
-        break;
-      }
-      current = chapter;
-    }
-    return current;
-  }, [displayTime, visibleChapters]);
+  const activeChapter = React.useMemo(
+    () => activeRobotsChapter(visibleChapters, displayTime),
+    [displayTime, visibleChapters]
+  );
+
+  // On demand every item seeks to its start. On live, an item that has left the
+  // window cannot be reached, and one crossing its start seeks to that start.
+  const robotsSeekTime = React.useCallback(
+    (startTime: number, endTime?: number): number | null =>
+      isLive ? liveRobotsSeekTime(startTime, endTime, { start: seekableStart, end: seekableEnd }) : startTime,
+    [isLive, seekableEnd, seekableStart]
+  );
 
   const measureControlsRoot = React.useCallback(() => {
     controlsRootRef.current?.measureInWindow((x, _y, width) => {
@@ -745,12 +745,14 @@ export function MuxVideoControls({
     [activeRobotsPanel, keepAlive, robotsLoading]
   );
 
+  // A live or still-loading source shows supplied content only; callbacks wait
+  // until the source is known to be on demand (see robotsCanGenerate).
   const loadSummary = React.useCallback(() => {
     if (activeRobotsPanel === 'summary' || robotsLoading === 'summary') {
       dismissRobotsPanel();
       return;
     }
-    if (summary || !robotsAssetId || !robots?.onSummarize) {
+    if (summary || !robotsAssetId || !robots?.onSummarize || !robotsOnDemand) {
       toggleRobotsPanel('summary');
       return;
     }
@@ -785,14 +787,14 @@ export function MuxVideoControls({
           setRobotsLoading(null);
         }
       });
-  }, [activeRobotsPanel, dismissRobotsPanel, displayTime, duration, keepAlive, robots, robotsAssetId, robotsLoading, summary, toggleRobotsPanel]);
+  }, [activeRobotsPanel, dismissRobotsPanel, displayTime, duration, keepAlive, robotsOnDemand, robots, robotsAssetId, robotsLoading, summary, toggleRobotsPanel]);
 
   const loadChapters = React.useCallback(() => {
     if (activeRobotsPanel === 'chapters' || robotsLoading === 'chapters') {
       dismissRobotsPanel();
       return;
     }
-    if (chapters.length > 0 || !robotsAssetId || !robots?.onGenerateChapters) {
+    if (chapters.length > 0 || !robotsAssetId || !robots?.onGenerateChapters || !robotsOnDemand) {
       toggleRobotsPanel('chapters');
       return;
     }
@@ -827,14 +829,14 @@ export function MuxVideoControls({
           setRobotsLoading(null);
         }
       });
-  }, [activeRobotsPanel, chapters.length, dismissRobotsPanel, displayTime, duration, keepAlive, robots, robotsAssetId, robotsLoading, toggleRobotsPanel]);
+  }, [activeRobotsPanel, chapters.length, dismissRobotsPanel, displayTime, duration, keepAlive, robotsOnDemand, robots, robotsAssetId, robotsLoading, toggleRobotsPanel]);
 
   const loadKeyMoments = React.useCallback(() => {
     if (activeRobotsPanel === 'moments' || robotsLoading === 'moments') {
       dismissRobotsPanel();
       return;
     }
-    if (keyMoments.length > 0 || !robotsAssetId || !robots?.onFindKeyMoments) {
+    if (keyMoments.length > 0 || !robotsAssetId || !robots?.onFindKeyMoments || !robotsOnDemand) {
       toggleRobotsPanel('moments');
       return;
     }
@@ -869,14 +871,14 @@ export function MuxVideoControls({
           setRobotsLoading(null);
         }
       });
-  }, [activeRobotsPanel, dismissRobotsPanel, displayTime, duration, keepAlive, keyMoments.length, robots, robotsAssetId, robotsLoading, toggleRobotsPanel]);
+  }, [activeRobotsPanel, dismissRobotsPanel, displayTime, duration, keepAlive, keyMoments.length, robotsOnDemand, robots, robotsAssetId, robotsLoading, toggleRobotsPanel]);
 
   const loadTranscript = React.useCallback(() => {
     if (activeRobotsPanel === 'transcript' || robotsLoading === 'transcript') {
       dismissRobotsPanel();
       return;
     }
-    if ((transcript?.cues.length ?? 0) > 0 || !robotsAssetId || !robots?.onTranscribe) {
+    if ((transcript?.cues.length ?? 0) > 0 || !robotsAssetId || !robots?.onTranscribe || !robotsOnDemand) {
       toggleRobotsPanel('transcript');
       return;
     }
@@ -911,7 +913,7 @@ export function MuxVideoControls({
           setRobotsLoading(null);
         }
       });
-  }, [activeRobotsPanel, dismissRobotsPanel, displayTime, duration, keepAlive, robots, robotsAssetId, robotsLoading, toggleRobotsPanel, transcript?.cues.length, onGeneratedTranscriptChange]);
+  }, [activeRobotsPanel, dismissRobotsPanel, displayTime, duration, keepAlive, robotsOnDemand, robots, robotsAssetId, robotsLoading, toggleRobotsPanel, transcript?.cues.length, onGeneratedTranscriptChange]);
 
   const openRobotsPanel = React.useCallback(
     (kind: RobotsKind) => {
@@ -1174,6 +1176,17 @@ export function MuxVideoControls({
                       >
                         {activeChapter.title}
                       </Text>
+                    ) : isLive && activeChapter ? (
+                      // Live keeps its badge here, so the chapter title follows it.
+                      <View style={[styles.liveTitleRow, { gap: u(DESIGN.timeGap) }]}>
+                        {timeLabel}
+                        <Text
+                          numberOfLines={1}
+                          style={[styles.barText, styles.liveChapterTitle, { color: colors.textColor, fontSize: u(DESIGN.text) }]}
+                        >
+                          {activeChapter.title}
+                        </Text>
+                      </View>
                     ) : (
                       timeLabel
                     )}
@@ -1349,6 +1362,7 @@ export function MuxVideoControls({
                   loading={robotsLoading === activeRobotsPanel}
                   maxHeight={robotsPanelMaxHeight}
                   onSeek={seekToRobotsTime}
+                  seekTime={robotsSeekTime}
                   source={thumbnailPreviews ? source : undefined}
                   style={
                     activeRobotsPanel === 'summary'
@@ -1872,6 +1886,7 @@ function RobotsPanelView({
   loading,
   maxHeight,
   onSeek,
+  seekTime,
   source,
   style,
   summary,
@@ -1887,6 +1902,7 @@ function RobotsPanelView({
   loading: boolean;
   maxHeight: number;
   onSeek: (time: number) => void;
+  seekTime: RobotsSeekTime;
   source?: NormalizedMuxVideoSource;
   style: { left: number; top: number; right?: number; width?: number };
   summary?: MuxVideoSummary;
@@ -1909,15 +1925,15 @@ function RobotsPanelView({
     content = summary ? <SummaryPanel summary={summary} textColor={textColor} u={u} /> : message('No summary yet.');
   } else if (activePanel === 'chapters') {
     content = chapters.length > 0
-      ? <ChapterCards chapters={chapters} onSeek={onSeek} textColor={textColor} u={u} />
+      ? <ChapterCards chapters={chapters} onSeek={onSeek} seekTime={seekTime} textColor={textColor} u={u} />
       : message('No chapters yet.');
   } else if (activePanel === 'moments') {
     content = keyMoments.length > 0
-      ? <MomentCards keyMoments={keyMoments} onSeek={onSeek} source={source} textColor={textColor} u={u} />
+      ? <MomentCards keyMoments={keyMoments} onSeek={onSeek} seekTime={seekTime} source={source} textColor={textColor} u={u} />
       : message('No key moments yet.');
   } else {
     content = (transcript?.cues.length ?? 0) > 0 && transcript
-      ? <TranscriptPanel onSeek={onSeek} textColor={textColor} transcript={transcript} u={u} />
+      ? <TranscriptPanel onSeek={onSeek} seekTime={seekTime} textColor={textColor} transcript={transcript} u={u} />
       : message('No transcript yet.');
   }
   const showsCards = isCards && !loading && !error && (activePanel === 'chapters' ? chapters.length : keyMoments.length) > 0;
@@ -1987,11 +2003,13 @@ function SummaryPanel({
 function ChapterCards({
   chapters,
   onSeek,
+  seekTime,
   textColor,
   u,
 }: {
   chapters: MuxVideoChapter[];
   onSeek: (time: number) => void;
+  seekTime: RobotsSeekTime;
   textColor: string;
   u: Scale;
 }) {
@@ -2001,22 +2019,27 @@ function ChapterCards({
       gap={u(DESIGN.cardGap)}
       paddingX={u(DESIGN.cardsPaddingX)}
     >
-      {chapters.map(chapter => (
-        <Pressable
-          accessibilityLabel={`Seek to chapter ${chapter.title}`}
-          accessibilityRole="button"
-          key={`${chapter.startTime}-${chapter.title}`}
-          onPress={() => onSeek(chapter.startTime)}
-          style={({ pressed }) => [cardStyle(u, DESIGN.cardWidth), pressed && styles.pressed]}
-        >
-          <Text numberOfLines={2} style={[styles.barText, { color: textColor, fontSize: u(DESIGN.text) }]}>
-            {chapter.title}
-          </Text>
-          <Text style={[styles.barText, styles.tabular, { color: textColor, fontSize: u(DESIGN.text) }]}>
-            {formatClock(chapter.startTime)}
-          </Text>
-        </Pressable>
-      ))}
+      {chapters.map(chapter => {
+        const target = seekTime(chapter.startTime);
+        return (
+          <Pressable
+            accessibilityLabel={`Seek to chapter ${chapter.title}`}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: target === null }}
+            disabled={target === null}
+            key={`${chapter.startTime}-${chapter.title}`}
+            onPress={() => target !== null && onSeek(target)}
+            style={({ pressed }) => [cardStyle(u, DESIGN.cardWidth), target === null && styles.unavailable, pressed && styles.pressed]}
+          >
+            <Text numberOfLines={2} style={[styles.barText, { color: textColor, fontSize: u(DESIGN.text) }]}>
+              {chapter.title}
+            </Text>
+            <Text style={[styles.barText, styles.tabular, { color: textColor, fontSize: u(DESIGN.text) }]}>
+              {formatClock(chapter.startTime)}
+            </Text>
+          </Pressable>
+        );
+      })}
     </FadingCardRow>
   );
 }
@@ -2024,12 +2047,14 @@ function ChapterCards({
 function MomentCards({
   keyMoments,
   onSeek,
+  seekTime,
   source,
   textColor,
   u,
 }: {
   keyMoments: MuxVideoKeyMoment[];
   onSeek: (time: number) => void;
+  seekTime: RobotsSeekTime;
   source?: NormalizedMuxVideoSource;
   textColor: string;
   u: Scale;
@@ -2055,16 +2080,20 @@ function MomentCards({
       {keyMoments.map(moment => {
         const thumbnail = thumbnailFor(moment);
         const key = momentKey(moment);
+        const target = seekTime(moment.startTime, moment.endTime);
         return (
           <Pressable
             accessibilityLabel={`Seek to key moment ${moment.title}`}
             accessibilityRole="button"
+            accessibilityState={{ disabled: target === null }}
+            disabled={target === null}
             key={key}
-            onPress={() => onSeek(moment.startTime)}
+            onPress={() => target !== null && onSeek(target)}
             style={({ pressed }) => [
               cardStyle(u, widthFor(moment)),
               thumbnail ? styles.momentWithThumbnail : null,
               thumbnail ? { paddingLeft: 0 } : null,
+              target === null && styles.unavailable,
               pressed && styles.pressed,
             ]}
           >
@@ -2107,34 +2136,41 @@ function MomentCards({
 
 function TranscriptPanel({
   onSeek,
+  seekTime,
   textColor,
   transcript,
   u,
 }: {
   onSeek: (time: number) => void;
+  seekTime: RobotsSeekTime;
   textColor: string;
   transcript: MuxVideoTranscript;
   u: Scale;
 }) {
   return (
     <ScrollView showsVerticalScrollIndicator={false} style={styles.summaryScroll}>
-      {transcript.cues.map((cue, index) => (
-        <Pressable
-          accessibilityLabel={`Seek to ${formatClock(cue.startTime)}`}
-          accessibilityRole="button"
-          key={`${cue.startTime}-${index}`}
-          onPress={() => onSeek(cue.startTime)}
-          style={({ pressed }) => [styles.transcriptCue, { gap: u(DESIGN.cardPadding), paddingVertical: u(8) }, pressed && styles.pressed]}
-        >
-          <Text style={[styles.smallText, styles.tabular, { color: textColor, fontSize: u(DESIGN.smallText), lineHeight: u(DESIGN.bodyLineHeight), width: u(96) }]}>
-            {formatClock(cue.startTime)}
-          </Text>
-          <Text style={[styles.panelText, styles.transcriptText, { color: textColor, fontSize: u(DESIGN.text), lineHeight: u(DESIGN.bodyLineHeight) }]}>
-            {cue.speaker ? `${cue.speaker}: ` : ''}
-            {cue.text}
-          </Text>
-        </Pressable>
-      ))}
+      {transcript.cues.map((cue, index) => {
+        const target = seekTime(cue.startTime, cue.endTime);
+        return (
+          <Pressable
+            accessibilityLabel={`Seek to ${formatClock(cue.startTime)}`}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: target === null }}
+            disabled={target === null}
+            key={`${cue.startTime}-${index}`}
+            onPress={() => target !== null && onSeek(target)}
+            style={({ pressed }) => [styles.transcriptCue, { gap: u(DESIGN.cardPadding), paddingVertical: u(8) }, target === null && styles.unavailable, pressed && styles.pressed]}
+          >
+            <Text style={[styles.smallText, styles.tabular, { color: textColor, fontSize: u(DESIGN.smallText), lineHeight: u(DESIGN.bodyLineHeight), width: u(96) }]}>
+              {formatClock(cue.startTime)}
+            </Text>
+            <Text style={[styles.panelText, styles.transcriptText, { color: textColor, fontSize: u(DESIGN.text), lineHeight: u(DESIGN.bodyLineHeight) }]}>
+              {cue.speaker ? `${cue.speaker}: ` : ''}
+              {cue.text}
+            </Text>
+          </Pressable>
+        );
+      })}
     </ScrollView>
   );
 }
@@ -2263,6 +2299,14 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     flexDirection: 'row',
   },
+  liveTitleRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    minWidth: 0,
+  },
+  liveChapterTitle: {
+    flexShrink: 1,
+  },
   trackHitArea: {
     flex: 1,
     justifyContent: 'center',
@@ -2338,5 +2382,9 @@ const styles = StyleSheet.create({
   },
   pressed: {
     opacity: 0.6,
+  },
+  /** A live item that has left the seekable window. */
+  unavailable: {
+    opacity: 0.4,
   },
 });

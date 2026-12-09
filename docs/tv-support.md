@@ -20,6 +20,12 @@ runtimes, as required by the [Expo TV guide](https://docs.expo.dev/guides/buildi
 Mobile support must be retested after this dependency change; the previous
 [Expo 57 mobile baseline](native-player-upgrade.md) used upstream RN 0.86.3.
 
+Phone and tablet apps don't need the fork. The TV controls get `TVFocusGuideView`
+and `useTVEventHandler` from `src/tv/tvos.ts`, which substitutes a plain `View` and a
+no-op hook when `react-native` doesn't export them, so the package loads on upstream
+React Native. The custom TV controls still need react-native-tvos: an Android TV app
+on upstream React Native renders them without focus guides or the remote-event handler.
+
 The [example-tv](../example-tv/) app keeps generated TV projects separate from the
 mobile example. Use the [TV example README](../example-tv/README.md) for exact commands, optional
 fixtures, and the persisted `RCT_BUILD_FOR_TV=1` Podfile setting. Native builds are
@@ -83,6 +89,11 @@ server-generated JWT, so client quality choices are disabled for signed sources.
 Pass `robots` with a summary, chapters, key moments or transcript cues, or provide
 callbacks with an `assetId` to load them from your backend. Available features get
 top-row buttons; the **…** menu switches each one on or off (Transcript starts off).
+On a live stream the TV controls follow the mobile rules in
+[Robots: live streams](robots.md#live-streams): buttons show for content you pass,
+even an empty array; callbacks wait until the source is on demand; marks sit on the
+seekable window; and rows outside it read "Time unavailable". The bar shows the
+playing chapter beside the Live button.
 #### Remote focus order
 
 Like other TV players, the arrows move one row or one control at a time in screen
