@@ -12,6 +12,7 @@ import { CaptionsGlyph, chipStyle, chipTextStyle, ConcaveCorner, ControlIcon, de
 import { activeRobotsChapter, robotsAvailability, robotsTrackMarks } from './robotsTimeline';
 import { TVFocusGuideView, useTVEventHandler } from './tv/tvos';
 import { MuxTVRobotsPanel, robotsPanelFocusable } from './tv/MuxTVRobotsPanel';
+import { timelineRobotsList } from './tv/robotsState';
 import { TVButton, type TVButtonProps } from './tv/TVButton';
 import { useTVRobots } from './tv/useTVRobots';
 import { advanceTVPreview, clampTVTime, clearTVBackSubscription, refreshTVBackSubscription, tvClockLabelWidth, tvFocusEntry, tvFocusLinks, tvQualityOptions, TVRemoteInput, tvScanPress, tvScanSteps, tvScrubSpeed, tvSeekStep,
@@ -1173,10 +1174,10 @@ function useTimelineContent(robots: MuxVideoRobotsConfig | undefined, snapshot: 
   const generatedMoments = snapshot.moments.phase === 'ready' ? snapshot.moments.content.rows : undefined;
   return React.useMemo(() => {
     if (!enabled) return { chapters: [], moments: [] };
-    const chapters = (robots?.chapters ?? generatedChapters ?? [])
+    const chapters = timelineRobotsList(robots?.chapters, generatedChapters)
       .filter(chapter => chapter.title && Number.isFinite(chapter.startTime) && chapter.startTime >= 0)
       .slice().sort((a, b) => a.startTime - b.startTime);
-    const moments = (robots?.keyMoments ?? generatedMoments ?? [])
+    const moments = timelineRobotsList(robots?.keyMoments, generatedMoments)
       .filter((moment): moment is typeof moment & { endTime: number } => !!moment.title && Number.isFinite(moment.startTime)
         && moment.endTime !== undefined && Number.isFinite(moment.endTime) && moment.endTime > moment.startTime);
     return { chapters, moments };

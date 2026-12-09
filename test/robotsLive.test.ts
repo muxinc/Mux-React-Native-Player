@@ -7,7 +7,7 @@ import {
   robotsTrackMarks,
 } from '../src/robotsTimeline';
 import { tvTimeline } from '../src/tv/controls';
-import { normalizeRobotsContent, robotsSeekTarget } from '../src/tv/robotsState';
+import { normalizeRobotsContent, robotsSeekTarget, suppliedRobotsContent, timelineRobotsList } from '../src/tv/robotsState';
 import type { MuxPlayerStatus, MuxVideoRobotsConfig } from '../src/types';
 
 const window = { start: 100, duration: 60 }; // a live window from 100 s to 160 s
@@ -170,5 +170,34 @@ describe('TV controls on live', () => {
     expect(robotsSeekTarget(expired, status)).toBeNull();
     // A chapter has no end, so once its start leaves the window it cannot be reached.
     expect(robotsSeekTarget({ title: 'Q1', startTime: 90 }, status)).toBeNull();
+  });
+});
+
+describe('TV Robots once a live stream is on demand', () => {
+  // The live docs recommend passing keyMoments: [] so the button is there from
+  // the start. Once the source is on demand, an empty list must not stop the
+  // callback, as on mobile, which generates whenever the list is empty.
+  it('calls the callback when the supplied list is empty and a callback can run', () => {
+    expect(suppliedRobotsContent('moments', [], true)).toBeUndefined();
+    expect(suppliedRobotsContent('chapters', [], true)).toBeUndefined();
+    expect(suppliedRobotsContent('transcript', { cues: [] }, true)).toBeUndefined();
+  });
+
+  it('keeps supplied content that has items, and an empty list while no callback can run', () => {
+    const moments = [moment(10, 20)];
+    expect(suppliedRobotsContent('moments', moments, true)).toBe(moments);
+    const summary = { title: 'Game', description: 'Final' };
+    expect(suppliedRobotsContent('summary', summary, true)).toBe(summary);
+    // On live, or with no callback, the panel opens on the empty list.
+    expect(suppliedRobotsContent('moments', [], false)).toEqual([]);
+    expect(suppliedRobotsContent('transcript', { cues: [] }, false)).toEqual({ cues: [] });
+  });
+
+  it('marks generated moments on the timeline when the supplied list is empty', () => {
+    const generated = [moment(10, 20)];
+    expect(timelineRobotsList([], generated)).toBe(generated);
+    expect(timelineRobotsList([moment(1, 2)], generated)).toEqual([moment(1, 2)]);
+    expect(timelineRobotsList([], undefined)).toEqual([]);
+    expect(timelineRobotsList(undefined, undefined)).toEqual([]);
   });
 });

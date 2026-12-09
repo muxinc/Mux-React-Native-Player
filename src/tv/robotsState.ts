@@ -46,6 +46,23 @@ export function robotsInput(panel: TVRobotsPanel, robots?: MuxVideoRobotsConfig)
   }
 }
 
+/**
+ * The content the app supplied for a panel, as the panel treats it. An empty
+ * list the panel's callback can fill counts as nothing supplied, so the callback
+ * runs, as it does on mobile. Where no callback can run, such as on live, the
+ * empty list stays and the panel says there is nothing yet.
+ */
+export function suppliedRobotsContent(panel: TVRobotsPanel, provided: unknown, canGenerate: boolean): unknown {
+  if (!canGenerate) return provided;
+  const list = panel === 'transcript' && record(provided) ? provided.cues : provided;
+  return Array.isArray(list) && list.length === 0 ? undefined : provided;
+}
+
+/** Chapters or moments to mark on the timeline: the app's if it has any, else the generated ones. */
+export function timelineRobotsList<S, G>(supplied: readonly S[] | undefined, generated: readonly G[] | undefined): readonly (S | G)[] {
+  return supplied?.length ? supplied : generated ?? supplied ?? [];
+}
+
 /** One cache per source/asset generation. Closing the panel does not discard work. */
 export class RobotsRequestCache {
   private snapshot = idle();
