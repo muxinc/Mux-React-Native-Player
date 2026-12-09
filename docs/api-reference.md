@@ -76,7 +76,7 @@ type MuxVideoMetadata = {
 | `onStatusChange` | `(e: MuxPlayerStatus) => void` | — | Status, time, duration, volume, captions snapshot |
 | `onPlayingChange` | `(e: { isPlaying }) => void` | — | Play/pause transitions |
 | `onTimeUpdate` | `(e: { currentTime, duration, bufferedPosition, isLive?, seekableStart?, seekableEnd? }) => void` | — | Playback progress, with the live window at each tick |
-| `onSourceLoad` | `(e: { playbackId, duration, captionTracks }) => void` | — | Source became ready |
+| `onSourceLoad` | `(e: { playbackId, duration, isLive?, captionTracks }) => void` | — | Source became ready |
 | `onSourceError` | `(e: { message, code?, playbackId? }) => void` | — | Source failed to load |
 | `onFullscreenChange` | `(isFullscreen: boolean) => void` | — | Fullscreen entered/exited |
 

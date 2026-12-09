@@ -123,6 +123,8 @@ class MuxVideoView(
           sourceEventPayload(mapOf(
             "playbackId" to currentPlaybackId.orEmpty(),
             "duration" to durationSeconds(),
+            // A live window's length arrives as duration, so send live state with it.
+            "isLive" to (player?.isCurrentMediaItemLive ?: false),
             "captionTracks" to captionTracksPayload(),
             "selectedCaptionTrackId" to selectedCaptionTrackId().orEmpty(),
             "audioTracks" to audioTracksPayload(),

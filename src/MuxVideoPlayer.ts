@@ -320,6 +320,7 @@ export class MuxVideoPlayer {
       ...this.statusState,
       status: this.statusState.status === 'loading' ? 'ready' : this.statusState.status,
       duration: event.duration,
+      ...(typeof event.isLive === 'boolean' && { isLive: event.isLive }),
       captionTracks: event.captionTracks ?? this.statusState.captionTracks ?? [],
       selectedCaptionTrackId: normalizeTrackId(
         event.selectedCaptionTrackId,

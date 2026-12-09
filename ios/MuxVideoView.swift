@@ -595,6 +595,8 @@ final class MuxVideoView: ExpoView {
         onSourceLoad(sourceEventPayload([
           "playbackId": currentPlaybackId ?? "",
           "duration": durationSeconds(),
+          // Live state lands with the duration, as on Android.
+          "isLive": isLiveStream(),
           "captionTracks": captionTracksPayload(),
           "selectedCaptionTrackId": selectedCaptionTrackId() ?? NSNull(),
           "audioTracks": audioTracksPayload(),

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { MuxVideoPlayer } from '../src/MuxVideoPlayer';
 import {
   activeRobotsChapter,
   liveRobotsSeekTime,
@@ -117,6 +118,29 @@ describe('Robots buttons on live', () => {
     }
     // Supplied content still shows while the source loads.
     expect(shown({ ...robots, keyMoments: [moment(10, 20)] }, loading)).toEqual(['moments']);
+  });
+
+  it('offers no callback when a live source loads, before its next status event', () => {
+    // Android's source-load event carries the live window as the duration, and the
+    // status event that sets isLive follows it. Both must land as live.
+    const player = new MuxVideoPlayer({ playbackId: 'live', assetId: 'asset-live' });
+    const robots = { ...callbacks, assetId: 'asset-live' };
+    const offered = () => {
+      const { status } = player._getSnapshot();
+      return shown(robots, { assetId: 'asset-live', isLive: status.isLive === true, duration: status.duration });
+    };
+    expect(offered()).toEqual([]);
+    player._handleSourceLoad({ playbackId: 'live', duration: 42, isLive: true });
+    expect(offered()).toEqual([]);
+    player._handleStatusChange({ ...player._getSnapshot().status, playbackId: 'live', status: 'playing', isLive: true, duration: 42 });
+    expect(offered()).toEqual([]);
+
+    // An on-demand source offers its callbacks as soon as it loads.
+    const vodPlayer = new MuxVideoPlayer({ playbackId: 'vod', assetId: 'asset-vod' });
+    vodPlayer._handleSourceLoad({ playbackId: 'vod', duration: 600, isLive: false });
+    const { status } = vodPlayer._getSnapshot();
+    expect(shown({ ...callbacks, assetId: 'asset-vod' }, { assetId: 'asset-vod', isLive: status.isLive === true, duration: status.duration }))
+      .toEqual(['summary', 'chapters', 'moments', 'transcript']);
   });
 
   it('shows nothing when Robots is absent or disabled', () => {
