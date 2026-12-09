@@ -24,7 +24,9 @@ Full guides live in [`docs/`](https://github.com/muxinc/Mux-React-Native-Player/
 
 ## Requirements
 
-- Current workspace: Expo 57.0.22 with `react-native` aliased to `react-native-tvos@0.86.2-0` for mobile and TV native builds
+- This repository's workspace: Expo 57.0.22 with `react-native` aliased to `react-native-tvos@0.86.2-0`, which builds both the mobile and TV examples
+- Phone and tablet apps: from 0.3.0 the package loads on upstream React Native, so they don't need that alias
+- Apple TV and Android TV apps: build with react-native-tvos, which the custom TV controls need; see the [TV support guide](docs/tv-support.md)
 - The earlier mobile-only baseline used React Native 0.86.3; see [TV validation](docs/tv-validation.md) for current evidence
 - Baseline app minimums: iOS / tvOS 16.4+, Android minSdk 24+
 - Android compileSdk 37+ and AGP 9.1.1 / Gradle 9.3.1, with the [Expo 57 compatibility setup](docs/native-player-upgrade.md)
@@ -37,7 +39,11 @@ Player Android 1.6.0. Other Expo/React Native combinations are not verified by t
 
 ```sh
 npm install @mux/mux-react-native-player
+npx expo install expo-font expo-linear-gradient
 ```
+
+`expo-font` and `expo-linear-gradient` are peer dependencies used by the custom controls.
+`npx expo install` picks the versions that match your Expo SDK.
 
 ```json
 {

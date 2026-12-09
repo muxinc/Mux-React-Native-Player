@@ -7,7 +7,11 @@ phone and tablet apps load the package on upstream React Native:
 
 ```sh
 npm install @mux/mux-react-native-player
+npx expo install expo-font expo-linear-gradient
 ```
+
+`expo-font` and `expo-linear-gradient` are peer dependencies used by the custom controls.
+`npx expo install` picks the versions that match your Expo SDK.
 
 This release changes native code on iOS and Android. Rebuild your app after upgrading
 (in Expo, make a new development build); an over-the-air JavaScript update alone won't
